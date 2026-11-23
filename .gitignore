@@ -1,4 +1,13 @@
-venv/
-*.csv
 __pycache__/
-alerts.log
+*.py[pcod]
+*.sqlite3
+*.db
+*.bak
+*.backup.py
+*.pkl
+*.joblib
+venv/
+.venv/
+.env
+.DS_Store
+soc-cyber/

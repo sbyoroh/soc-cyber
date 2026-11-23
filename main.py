@@ -1,13 +1,33 @@
-from fastapi import FastAPI, Request
-import pickle
-import pandas as pd
-import logging
-import datetime
+from fastapi import FastAPI, Request, BackgroundTasks, HTTPException
 from pymongo import MongoClient
-import subprocess
+import datetime
+import random
+import requests
 import threading
-
-# إعداد تسجيل الأخطاء
+import numpy as np
+import pandas as pd
+import pickle
+import shap
+import logging
+import platform
+import subprocess
+from sklearn.ensemble import IsolationForest
+import datetime
+import random
+import requests
+import threading
+import numpy as np
+import pandas as pd
+import pickle
+import shap
+import logging
+import platform
+import subprocess
+import time  # <-- ضف السطر ده هنا
+from fastapi import FastAPI, Request, BackgroundTasks, HTTPException
+from pymongo import MongoClient
+from sklearn.ensemble import IsolationForest
+# إعداد تسجيل الأخطاء (Logging)
 logging.basicConfig(
     filename='alerts.log',
     level=logging.WARNING,
@@ -15,41 +35,247 @@ logging.basicConfig(
     datefmt='%Y-%m-%d %H:%M:%S'
 )
 
-app = FastAPI(title='AI SOC Analyst API & IPS')
+app = FastAPI(title="SentinelX Unified Secure Gateway")
 
-# إعداد قاعدة البيانات
-client = MongoClient("mongodb://localhost:27017/")
-db = client["soc_database"]
-collection = db["security_alerts"]
+# =========================================================
+# 1. إعدادات قاعدة البيانات مع Fault Tolerance
+# =========================================================
+db = None
+network_alerts_db = None
+iam_sessions_db = None
 
-# تحميل النموذج المصغر
+def init_db_connection():
+    global db, network_alerts_db, iam_sessions_db
+    try:
+        client = MongoClient("mongodb://localhost:27017/", serverSelectionTimeoutMS=2000)
+        client.admin.command("ping") # فحص الاتصال
+        db = client["soc_database"]
+        network_alerts_db = db["security_alerts"]
+        iam_sessions_db = db["iam_sessions"]
+        print("✅ [Database] Connected to MongoDB successfully.")
+    except Exception as e:
+        print(f"⚠️ [Database Warning] MongoDB is unreachable: {e}. Running in degraded fault-tolerant mode.")
+        db = None
+
+init_db_connection()
+
+# =========================================================
+# 2. إعدادات Telegram والإدارة المؤقتة للـ OTP
+# =========================================================
+TELEGRAM_BOT_TOKEN = "8381185001:AAErfy_K1tY7C6WXYFTD2seQ_MCBq7PB-wo"
+TELEGRAM_CHAT_ID = "8917603694"
+
+# تخزين مؤقت للـ OTPs النشطة لغرض التحقق: {username: {"otp": code, "expires": timestamp}}
+active_otps = {}
+
+def send_telegram_mfa(username: str, risk_score: int, otp_code: int):
+    message = (
+        f"🔐 *SentinelX Zero-Trust MFA*\n"
+        f"👤 User: `{username}`\n"
+        f"⚠️ Risk Score: `{risk_score}%`\n"
+        f"🔑 OTP Code: *{otp_code}*\n"
+        f"Valid for 5 minutes."
+    )
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+    try:
+        requests.post(url, json={"chat_id": TELEGRAM_CHAT_ID, "text": message, "parse_mode": "Markdown"}, timeout=3)
+    except Exception as e:
+        print(f"Telegram API Error: {e}")
+
+# =========================================================
+# 3. تحميل النماذج (XGBoost & Isolation Forest)
+# =========================================================
 try:
     with open('xgb_model_light.pkl', 'rb') as f:
         model = pickle.load(f)
-    print("✅ AI Model loaded successfully!")
+    explainer = shap.TreeExplainer(model)
+    print("✅ [AI] XGBoost and SHAP Explainer loaded.")
 except Exception as e:
-    print(f"⚠️ Error loading model: {e}")
+    print(f"⚠️ [AI Warning] Model files not found: {e}. Using rule-based fallback.")
     model = None
+    explainer = None
 
+normal_behavior_data = np.array([
+    [9, 0, 12], [10, 0, 15], [14, 1, 20], [11, 0, 18],
+    [16, 0, 25], [13, 0, 10], [15, 1, 22], [12, 0, 14]
+])
+ueba_model = IsolationForest(contamination=0.15, random_state=42)
+ueba_model.fit(normal_behavior_data)
+
+blacklisted_tokens = set()
 blocked_ips = set()
+whitelist_ips = {"127.0.0.1", "192.168.1.1"}
 
-def block_ip_windows(ip_address):
-    """دالة تتصل بجدار حماية الويندوز لحظر الـ IP فعلياً"""
-    # حماية: لا تحظر أبداً الشبكة المحلية أو الـ Localhost
-    if ip_address.startswith("192.168.") or ip_address == "127.0.0.1":
+# =========================================================
+# 4. إثبات التنفيذ الفعلي للـ Firewall (IPS)
+# =========================================================
+def block_ip_system(ip_address, top_reason="AI Anomaly"):
+    if ip_address in whitelist_ips or ip_address.startswith("192.168.") or ip_address == "127.0.0.1":
         return
 
     if ip_address not in blocked_ips:
-        command = f'netsh advfirewall firewall add rule name="SOC_BLOCK_{ip_address}" dir=in action=block remoteip={ip_address}'
+        current_os = platform.system()
+        rule_name = f"SentinelX_BLOCK_{ip_address.replace('.', '_')}"
+        
+        if current_os == "Windows":
+            command = f'netsh advfirewall firewall add rule name="{rule_name}" dir=in action=block remoteip={ip_address}'
+        elif current_os == "Linux":
+            command = f'iptables -A INPUT -s {ip_address} -j DROP'
+        else:
+            return
+
         try:
-            subprocess.run(command, shell=True, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(command, shell=True, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             blocked_ips.add(ip_address)
-            logging.warning(f'FIREWALL ACTION: Successfully blocked IP {ip_address}')
-            print(f"\n[🛡️ IPS FIREWALL] Successfully BLOCKED {ip_address} in Windows!")
+            print(f"\n[🛡️ IPS FIREWALL PROOF] Rule '{rule_name}' successfully applied for IP {ip_address} | Reason: {top_reason}")
+            
+            # تسجيل في MongoDB مع دعم Fault Tolerance
+            if network_alerts_db is not None:
+                network_alerts_db.insert_one({
+                    "timestamp": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    "ip_address": ip_address,
+                    "threat_type": "AI_Detected_Threat",
+                    "action_taken": f"Firewall Blocked ({rule_name})",
+                    "top_reason": top_reason
+                })
         except Exception as e:
-            logging.error(f'Failed to block IP {ip_address}: {e}')
-# قائمة الـ Whitelist الابتدائية
-whitelist_ips = {"127.0.0.1", "192.168.1.1"}
+            print(f"\n⚠️ [IPS ERROR] Failed to enforce firewall rule. Run as Admin/Root. Error: {e}")
+
+# =========================================================
+# 5. مسار حماية الهوية وتحدي الـ MFA (Zero-Trust)
+# =========================================================
+@app.post("/iam/evaluate-session/")
+async def evaluate_zero_trust_session(request: Request, background_tasks: BackgroundTasks):
+    try:
+        data = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload format.")
+
+    username = data.get("username")
+    session_token = data.get("token")
+    ip_address = data.get("ip_address", "0.0.0.0")
+
+    if not username or not session_token:
+        raise HTTPException(status_code=422, detail="Missing required fields: 'username' or 'token'.")
+
+    login_hour = float(data.get("login_hour", datetime.datetime.now().hour))
+    ip_rotations = float(data.get("ip_rotations", 0))
+    request_rate = float(data.get("request_rate", 10))
+
+    if session_token in blacklisted_tokens:
+        return {"status": "Blocked", "decision": "Blacklist", "risk_score": 100}
+
+    # التنبؤ السلوكي
+    features = np.array([[login_hour, ip_rotations, request_rate]])
+    is_anomaly = ueba_model.predict(features)[0] == -1
+
+    risk_score = 5
+    if login_hour < 6 or login_hour > 22: risk_score += 35
+    if ip_rotations >= 2: risk_score += 40
+    if request_rate > 50: risk_score += 30
+    if is_anomaly: risk_score += 20
+    risk_score = min(risk_score, 100)
+
+    if risk_score >= 85:
+        decision = "Blacklist"
+        blacklisted_tokens.add(session_token)
+    elif risk_score >= 50:
+        decision = "Step-Up MFA"
+        otp_code = random.randint(100000, 999999)
+        active_otps[username] = {"otp": otp_code, "expires": time.time() + 300} # صالح لـ 5 دقائق
+        background_tasks.add_task(send_telegram_mfa, username, risk_score, otp_code)
+    else:
+        decision = "Allow"
+
+    session_record = {
+        "timestamp": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "username": username,
+        "ip_address": ip_address,
+        "login_hour": login_hour,
+        "request_rate": request_rate,
+        "ip_changes": ip_rotations,
+        "risk_score": risk_score,
+        "decision": decision
+    }
+
+    if iam_sessions_db is not None:
+        try:
+            iam_sessions_db.insert_one(session_record)
+        except Exception:
+            pass # منع انهيار السيرفر لو حصل فصل مؤقت في الداتابيز
+
+    return {"username": username, "risk_score": risk_score, "decision": decision}
+
+# مسار التحقق من الـ OTP (لإثبات منع الوصول بدون الرمز الصحيح)
+@app.post("/iam/verify-otp/")
+async def verify_otp(request: Request):
+    data = await request.json()
+    username = data.get("username")
+    user_otp = data.get("otp")
+
+    if username not in active_otps:
+        raise HTTPException(status_code=400, detail="No active MFA challenge found for this user.")
+
+    record = active_otps[username]
+    if time.time() > record["expires"]:
+        del active_otps[username]
+        raise HTTPException(status_code=403, detail="OTP expired.")
+
+    if str(user_otp) == str(record["otp"]):
+        del active_otps[username]
+        return {"status": "Verified", "message": "Access granted successfully."}
+    else:
+        raise HTTPException(status_code=401, detail="Invalid OTP code. Access denied.")
+
+# =========================================================
+# 6. مسار كشف هجمات الشبكة (Network SOC)
+# =========================================================
+@app.post("/detect/")
+async def detect_threat(request: Request):
+    try:
+        data = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON format.")
+
+    ip = data.get("ip_address")
+    if not ip:
+        raise HTTPException(status_code=422, detail="Missing 'ip_address' field.")
+
+    is_local = ip.startswith("192.168.") or ip == "127.0.0.1" or ip in whitelist_ips
+    is_attack = False
+    shap_dict = {}
+    top_reason = "High Traffic Anomaly"
+
+    if model is not None:
+        try:
+            df_features = pd.DataFrame([{
+                'spkts': data.get('spkts', 0),
+                'sbytes': data.get('sbytes', 0),
+                'rate': data.get('rate', 0.0)
+            }])
+            prediction = model.predict(df_features)
+            if int(prediction[0]) == 1:
+                is_attack = True
+                if explainer is not None:
+                    shap_values = explainer.shap_values(df_features)
+                    vals = shap_values[1][0] if isinstance(shap_values, list) else shap_values[0]
+                    for i, col in enumerate(df_features.columns):
+                        shap_dict[col] = round(float(vals[i]), 4)
+                    max_feat = max(shap_dict, key=lambda k: abs(shap_dict[k]))
+                    top_reason = f"Abnormal {max_feat} (Impact: {shap_dict[max_feat]})"
+        except Exception as e:
+            logging.error(f"Prediction error: {e}")
+    else:
+        # Fallback قاعدة بديلة لو الموديل مش موجود
+        if data.get('spkts', 0) > 150 or data.get('rate', 0.0) > 80:
+            is_attack = True
+
+    if is_attack and not is_local:
+        if ip not in blocked_ips:
+            threading.Thread(target=block_ip_system, args=(ip, top_reason)).start()
+        return {"status": "Malicious", "action": "Blocked", "explanation": shap_dict}
+
+    return {"status": "Safe", "action": "None"}
 
 @app.post("/whitelist/add")
 async def add_to_whitelist(request: Request):
@@ -57,52 +283,13 @@ async def add_to_whitelist(request: Request):
     ip = data.get("ip_address")
     if ip:
         whitelist_ips.add(ip)
-        return {"status": "Success", "message": f"IP {ip} added to whitelist successfully."}
-    return {"status": "Error", "message": "Invalid IP address."}
+        return {"status": "Success", "message": f"IP {ip} added to whitelist."}
+    raise HTTPException(status_code=400, detail="Invalid IP.")
 
 @app.get("/whitelist/list")
 async def get_whitelist():
     return {"whitelist": list(whitelist_ips)}
+
 @app.get('/')
 def read_root():
-    return {'status': 'Active', 'message': 'MDR Backend with AI & IPS is running!'}
-
-@app.post("/detect/")
-async def detect_threat(request: Request):
-    data = await request.json()
-    ip = data.get("ip_address", "Unknown")
-    
-    # حماية الآيبيهات المحلية من الحظر
-    is_local = ip.startswith("192.168.") or ip == "127.0.0.1"
-    is_attack = False
-    
-    # استخدام الذكاء الاصطناعي للتنبؤ
-    if model is not None:
-        # تجهيز البيانات بنفس الأسماء التي تدرب عليها الموديل
-        df_features = pd.DataFrame([{
-            'spkts': data.get('spkts', 0),
-            'sbytes': data.get('sbytes', 0),
-            'rate': data.get('rate', 0.0)
-        }])
-        prediction = model.predict(df_features)
-        
-        # إذا كانت نتيجة الذكاء الاصطناعي = 1 (هجوم)
-        if int(prediction[0]) == 1:
-            is_attack = True
-
-    # إذا اكتشف الـ AI هجوماً والـ IP ليس محلياً
-    if is_attack and not is_local:
-        threading.Thread(target=block_ip_windows, args=(ip,)).start()
-        
-        if ip not in blocked_ips:
-            alert = {
-                "timestamp": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                "ip_address": ip,
-                "threat_type": "AI_Detected_Threat",
-                "action_taken": "Firewall Blocked"
-            }
-            collection.insert_one(alert)
-            
-        return {"status": "Malicious", "action": "Blocked"}
-        
-    return {"status": "Safe", "action": "None"}
+    return {'status': 'Active', 'message': 'SentinelX Gateway Operational'}

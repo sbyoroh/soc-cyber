@@ -1,9 +1,9 @@
 import pandas as pd
 
-# استبدل الاسم بمسار ملف الـ CSV الفعلي لديك
-file_path = 'cicids2017_data.csv' 
+# قراءة ملف البيانات الذي قمت بتحميله
+file_path = 'UNSW_NB15_training-set.csv' 
 df = pd.read_csv(file_path)
 
 print("شكل البيانات (صفوف، أعمدة):", df.shape)
-print("\nتوزيع الحالات (حركة طبيعية مقابل هجمات):")
-print(df['Label'].value_counts())
+print("\nأول 5 صفوف من البيانات:")
+print(df.head())
