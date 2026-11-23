@@ -11,3 +11,6 @@ venv/
 .env
 .DS_Store
 soc-cyber/
+
+*.csv
+*.log
