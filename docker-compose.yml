@@ -42,6 +42,7 @@ services:
       SENTINELX_REDIS_URL: redis://redis:6379/0
       SENTINELX_REDIS_NAMESPACE: ${SENTINELX_REDIS_NAMESPACE:-sentinelx}
       SENTINELX_EVENT_DB: /data/sentinelx_events.sqlite3
+      SENTINELX_ANALYST_DB: /data/analyst.sqlite3
       SENTINELX_ENABLE_DOCS: "false"
       SENTINELX_ENABLE_SOAR: ${SENTINELX_ENABLE_SOAR:-false}
       SENTINELX_ENABLE_RABBITMQ: ${SENTINELX_ENABLE_RABBITMQ:-false}
