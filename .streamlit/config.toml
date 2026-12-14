@@ -2,10 +2,10 @@
 base = "dark"
 primaryColor = "#38BDF8"
 backgroundColor = "#080D17"
-secondaryBackgroundColor = "#111827"
+secondaryBackgroundColor = "#0F1826"
 textColor = "#EDF3FA"
 borderColor = "#263448"
-baseRadius = "0.65rem"
+baseRadius = "0.4rem"
 chartCategoricalColors = ["#38BDF8", "#10B981", "#F59E0B", "#EF4444", "#8998F9"]
 
 [client]

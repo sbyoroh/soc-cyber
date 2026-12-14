@@ -19,3 +19,6 @@ soc-cyber/
 *.log
 
 *.zip
+
+deploy/certs/*
+!deploy/certs/.gitkeep

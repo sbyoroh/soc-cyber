@@ -3,6 +3,11 @@ services:
     image: redis:alpine
     ports:
       - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
   rabbitmq:
     image: rabbitmq:3-management-alpine
     ports:
@@ -16,3 +21,131 @@ services:
       POSTGRES_DB: iam_database
     ports:
       - "127.0.0.1:5432:5432"
+
+  gateway:
+    build: .
+    image: sentinelx:local
+    command:
+      - python
+      - -c
+      - |
+        import os, sys
+        if not os.environ.get("SENTINELX_API_KEY", "").strip():
+            sys.exit("SENTINELX_API_KEY is required")
+        os.execvp("python", [
+            "python", "-m", "uvicorn", "sentinelx_unified_gateway:app",
+            "--host", "0.0.0.0", "--port", "8001",
+            "--proxy-headers", "--forwarded-allow-ips=*",
+        ])
+    environment:
+      SENTINELX_API_KEY: ${SENTINELX_API_KEY:-}
+      SENTINELX_REDIS_URL: redis://redis:6379/0
+      SENTINELX_REDIS_NAMESPACE: ${SENTINELX_REDIS_NAMESPACE:-sentinelx}
+      SENTINELX_EVENT_DB: /data/sentinelx_events.sqlite3
+      SENTINELX_ENABLE_DOCS: "false"
+      SENTINELX_ENABLE_SOAR: ${SENTINELX_ENABLE_SOAR:-false}
+      SENTINELX_ENABLE_RABBITMQ: ${SENTINELX_ENABLE_RABBITMQ:-false}
+      SENTINELX_SENSOR_MODEL_MONITOR: ${SENTINELX_SENSOR_MODEL_MONITOR:-false}
+      SENTINELX_ENABLE_FORWARD_DEMO: "false"
+      SENTINELX_RATE_LIMIT_PER_MINUTE: ${SENTINELX_RATE_LIMIT_PER_MINUTE:-300}
+      SENTINELX_MAX_BODY_BYTES: ${SENTINELX_MAX_BODY_BYTES:-1000000}
+      SENTINELX_SESSION_TTL_SECONDS: ${SENTINELX_SESSION_TTL_SECONDS:-1800}
+      SENTINELX_UEBA_TIMEZONE: ${SENTINELX_UEBA_TIMEZONE:-Africa/Cairo}
+      SENTINELX_RABBITMQ_HOST: ${SENTINELX_RABBITMQ_HOST:-rabbitmq}
+      SENTINELX_SOAR_URL: ${SENTINELX_SOAR_URL:-http://host.docker.internal:5678/webhook/sentinelx-alert}
+    volumes:
+      - sentinelx_data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    expose:
+      - "8001"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import os, urllib.request
+          request = urllib.request.Request(
+              "http://127.0.0.1:8001/ready",
+              headers={"X-API-Key": os.environ.get("SENTINELX_API_KEY", "")},
+          )
+          with urllib.request.urlopen(request, timeout=4) as response:
+              raise SystemExit(0 if response.status == 200 else 1)
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: &sentinelx_logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  dashboard:
+    build: .
+    image: sentinelx:local
+    command:
+      - python
+      - -m
+      - streamlit
+      - run
+      - sentinelx_live_dashboard.py
+      - --server.address=0.0.0.0
+      - --server.port=8501
+      - --server.headless=true
+      - --server.enableXsrfProtection=true
+      - --browser.gatherUsageStats=false
+    environment:
+      SENTINELX_API_KEY: ${SENTINELX_API_KEY:-}
+      SENTINELX_API_URL: http://gateway:8001
+      SENTINELX_ANALYST_DB: /data/analyst.sqlite3
+      SENTINELX_ENABLE_FORWARD_DEMO: "false"
+    volumes:
+      - sentinelx_data:/data
+    depends_on:
+      gateway:
+        condition: service_healthy
+    expose:
+      - "8501"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *sentinelx_logging
+
+  proxy:
+    image: nginx:stable-alpine
+    ports:
+      - "${SENTINELX_HTTPS_PORT:-443}:443"
+      - "${SENTINELX_GATEWAY_HTTPS_PORT:-8443}:8443"
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/certs:/etc/nginx/certs:ro
+    depends_on:
+      gateway:
+        condition: service_healthy
+      dashboard:
+        condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    logging: *sentinelx_logging
+
+volumes:
+  sentinelx_data:

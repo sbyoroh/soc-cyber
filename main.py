@@ -1,10 +1,13 @@
-# خادم SentinelX الأساسي: يجمع تقييم الهوية وكشف الشبكة وتسجيل نتائج الأمان.
+# خادم SentinelX القديم (Legacy). الاستخدام الإنتاجي هو sentinelx_unified_gateway.py.
+# هذا الملف محتفظ به للتوافق فقط؛ لا يحتوي مصادقة API أو Rate Limiting.
 import datetime
+import hmac
+import ipaddress
 import logging
 import os
 import pickle
 import platform
-import random
+import secrets
 import subprocess
 import threading
 import time
@@ -100,34 +103,50 @@ blacklisted_tokens = set()
 blocked_ips = set()
 whitelist_ips = {"127.0.0.1", "192.168.1.1"}
 
-# =========================================================
-# 4. إثبات التنفيذ الفعلي للـ Firewall (IPS)
-# =========================================================
+# يحوّل النص إلى عنوان IP صالح ويرفض أي قيمة أخرى قبل استخدامها في أوامر النظام.
+def parse_ip(value):
+    try:
+        return ipaddress.ip_address(str(value).strip())
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid IP address.")
+
+
+# يثبّت قاعدة حظر في جدار الحماية للعنوان بعد التحقق منه.
 def block_ip_system(ip_address, top_reason="AI Anomaly"):
-    if ip_address in whitelist_ips or ip_address.startswith("192.168.") or ip_address == "127.0.0.1":
+    try:
+        ip = parse_ip(ip_address)
+    except HTTPException:
+        logging.warning("Rejected invalid IP for firewall block.")
+        return
+    canonical = str(ip)
+    if ip.is_loopback or ip.is_private or canonical in whitelist_ips:
         return
 
-    if ip_address not in blocked_ips:
+    if canonical not in blocked_ips:
         current_os = platform.system()
-        rule_name = f"SentinelX_BLOCK_{ip_address.replace('.', '_')}"
+        safe_suffix = canonical.replace('.', '_').replace(':', '_')
+        rule_name = f"SentinelX_BLOCK_{safe_suffix}"
         
         if current_os == "Windows":
-            command = f'netsh advfirewall firewall add rule name="{rule_name}" dir=in action=block remoteip={ip_address}'
+            command = [
+                "netsh", "advfirewall", "firewall", "add", "rule",
+                f"name={rule_name}", "dir=in", "action=block", f"remoteip={canonical}",
+            ]
         elif current_os == "Linux":
-            command = f'iptables -A INPUT -s {ip_address} -j DROP'
+            command = ["iptables", "-A", "INPUT", "-s", canonical, "-j", "DROP"]
         else:
             return
 
         try:
-            subprocess.run(command, shell=True, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            blocked_ips.add(ip_address)
-            print(f"\n[🛡️ IPS FIREWALL PROOF] Rule '{rule_name}' successfully applied for IP {ip_address} | Reason: {top_reason}")
+            subprocess.run(command, shell=False, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            blocked_ips.add(canonical)
+            print(f"\n[🛡️ IPS FIREWALL PROOF] Rule '{rule_name}' successfully applied for IP {canonical} | Reason: {top_reason}")
             
             # تسجيل في MongoDB مع دعم Fault Tolerance
             if network_alerts_db is not None:
                 network_alerts_db.insert_one({
                     "timestamp": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                    "ip_address": ip_address,
+                    "ip_address": canonical,
                     "threat_type": "AI_Detected_Threat",
                     "action_taken": f"Firewall Blocked ({rule_name})",
                     "top_reason": top_reason
@@ -175,7 +194,7 @@ async def evaluate_zero_trust_session(request: Request, background_tasks: Backgr
         blacklisted_tokens.add(session_token)
     elif risk_score >= 50:
         decision = "Step-Up MFA"
-        otp_code = random.randint(100000, 999999)
+        otp_code = f"{secrets.randbelow(900000) + 100000}"
         active_otps[username] = {"otp": otp_code, "expires": time.time() + 300} # صالح لـ 5 دقائق
         background_tasks.add_task(send_telegram_mfa, username, risk_score, otp_code)
     else:
@@ -203,10 +222,15 @@ async def evaluate_zero_trust_session(request: Request, background_tasks: Backgr
 # مسار التحقق من الـ OTP (لإثبات منع الوصول بدون الرمز الصحيح)
 @app.post("/iam/verify-otp/")
 async def verify_otp(request: Request):
-    data = await request.json()
+    try:
+        data = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload format.")
     username = data.get("username")
     user_otp = data.get("otp")
 
+    if not username or user_otp is None:
+        raise HTTPException(status_code=422, detail="Missing username or otp.")
     if username not in active_otps:
         raise HTTPException(status_code=400, detail="No active MFA challenge found for this user.")
 
@@ -215,7 +239,7 @@ async def verify_otp(request: Request):
         del active_otps[username]
         raise HTTPException(status_code=403, detail="OTP expired.")
 
-    if str(user_otp) == str(record["otp"]):
+    if hmac.compare_digest(str(user_otp), str(record["otp"])):
         del active_otps[username]
         return {"status": "Verified", "message": "Access granted successfully."}
     else:
@@ -234,8 +258,9 @@ async def detect_threat(request: Request):
     ip = data.get("ip_address")
     if not ip:
         raise HTTPException(status_code=422, detail="Missing 'ip_address' field.")
+    ip = str(parse_ip(ip))
 
-    is_local = ip.startswith("192.168.") or ip == "127.0.0.1" or ip in whitelist_ips
+    is_local = ipaddress.ip_address(ip).is_private or ipaddress.ip_address(ip).is_loopback or ip in whitelist_ips
     is_attack = False
     shap_dict = {}
     top_reason = "High Traffic Anomaly"
@@ -274,11 +299,15 @@ async def detect_threat(request: Request):
 # يضيف العنوان إلى قائمة الثقة المستخدمة قبل قرار كشف الشبكة.
 @app.post("/whitelist/add")
 async def add_to_whitelist(request: Request):
-    data = await request.json()
+    try:
+        data = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload format.")
     ip = data.get("ip_address")
     if ip:
-        whitelist_ips.add(ip)
-        return {"status": "Success", "message": f"IP {ip} added to whitelist."}
+        canonical = str(parse_ip(ip))
+        whitelist_ips.add(canonical)
+        return {"status": "Success", "message": f"IP {canonical} added to whitelist."}
     raise HTTPException(status_code=400, detail="Invalid IP.")
 
 # يعرض العناوين الموثوقة الحالية.

@@ -21,11 +21,22 @@ def main():
         env.update(SENTINELX_SENSOR_MODEL_MONITOR="true", SENTINELX_ENABLE_SOAR="false",
                    SENTINELX_ENABLE_RABBITMQ="false")
     env.setdefault("SENTINELX_API_KEY", secrets.token_urlsafe(32))
-    env["SENTINELX_API_URL"] = "http://127.0.0.1:8001"
+    cert = env.get("SENTINELX_TLS_CERTFILE", "").strip()
+    key_file = env.get("SENTINELX_TLS_KEYFILE", "").strip()
+    if bool(cert) != bool(key_file):
+        raise SystemExit("Set both SENTINELX_TLS_CERTFILE and SENTINELX_TLS_KEYFILE, or neither.")
+    scheme = "https" if cert else "http"
+    env["SENTINELX_API_URL"] = f"{scheme}://127.0.0.1:8001"
+    gateway_command = [sys.executable, "-m", "uvicorn", "sentinelx_unified_gateway:app",
+                       "--host", "127.0.0.1", "--port", "8001"]
+    dashboard_command = [sys.executable, "-m", "streamlit", "run", "sentinelx_live_dashboard.py",
+                         "--server.address=127.0.0.1", "--server.port=8501"]
+    if cert:
+        gateway_command += ["--ssl-certfile", cert, "--ssl-keyfile", key_file]
+        dashboard_command += [f"--server.sslCertFile={cert}", f"--server.sslKeyFile={key_file}"]
     processes = []
     try:
-        gateway = subprocess.Popen([sys.executable, "-m", "uvicorn", "sentinelx_unified_gateway:app",
-                                    "--host", "127.0.0.1", "--port", "8001"], cwd=root, env=env)
+        gateway = subprocess.Popen(gateway_command, cwd=root, env=env)
         processes.append(gateway)
         for _ in range(60):
             if gateway.poll() is not None:
@@ -41,8 +52,7 @@ def main():
             time.sleep(0.5)
         else:
             raise SystemExit("Gateway readiness failed. Check Redis and the bundled models.")
-        dashboard = subprocess.Popen([sys.executable, "-m", "streamlit", "run", "sentinelx_live_dashboard.py",
-                                      "--server.address=127.0.0.1","--server.port=8501"], cwd=root, env=env)
+        dashboard = subprocess.Popen(dashboard_command, cwd=root, env=env)
         processes.append(dashboard)
         while all(p.poll() is None for p in processes):
             time.sleep(0.5)

@@ -28,11 +28,15 @@ $py = if (Test-Path '.\.venv\Scripts\python.exe') { '.\.venv\Scripts\python.exe'
 # شغّل Redis في الخلفية
 docker compose up -d redis
 
+# لتفعيل HTTPS محليًا قبل تشغيل المشغّل اضبط المتغيرين التاليين (اختياري)
+# $env:SENTINELX_TLS_CERTFILE = 'C:\certs\sentinelx-cert.pem'
+# $env:SENTINELX_TLS_KEYFILE = 'C:\certs\sentinelx-key.pem'
+
 # شغّل الباك والفرونت معًا بمفتاح مشترك. اترك النافذة مفتوحة.
 & $py start_sentinelx.py
 ```
 
-افتح [الداشبورد وتسجيل الدخول](http://127.0.0.1:8501) أو [توثيق FastAPI](http://127.0.0.1:8001/docs). على جهاز جديد، اتبع تعليمات إنشاء الأدمن في شاشة الدخول. على جهازك الحالي استخدم حسابك المحفوظ.
+افتح [الداشبورد وتسجيل الدخول](http://127.0.0.1:8501). لتوثيق FastAPI المحلي (/docs) شغّل الباك مع `SENTINELX_ENABLE_DOCS=true` فهو مغلق افتراضيًا. على جهاز جديد، اتبع تعليمات إنشاء الأدمن في شاشة الدخول. على جهازك الحالي استخدم حسابك المحفوظ.
 
 ## 3. تشغيل الباك والفرونت كل واحد لوحده
 
@@ -101,6 +105,9 @@ $iface = [int](Read-Host 'Network interface index')
 # اختبر سياسة الوصول باستخدام خدمة HTTP محلية مؤقتة
 & $py sentinelx_api_forwarding_lab.py
 
+# اختبارات مؤتمتة معزولة (Redis وهمي، بدون شبكة أو Redis حقيقي)
+& $py -m unittest discover -s tests -t . -v
+
 # اختبر TOTP تلقائيًا مع Redis
 & $py sentinelx_mfa_case.py --self-test
 
@@ -117,7 +124,9 @@ $iface = [int](Read-Host 'Network interface index')
 
 ```powershell
 # تدريب نموذج الشبكة من UNSW_NB15_training-set.csv
+# السكربت يرفض استبدال نموذج موجود إلا مع --overwrite
 & $py train_light.py
+& $py train_light.py --overwrite
 
 # تدريب UEBA v2 من train_data.csv ثم مقارنة النموذجين
 & $py train_ueba_v2.py
@@ -144,3 +153,30 @@ docker compose stop redis
 ```
 
 SQLite تُفتح تلقائيًا من الباك. صفحات XAI وIAM وUEBA وMFA والتقارير تشتغل ضمن Streamlit. MongoDB تخص النسخة القديمة، وPostgreSQL خدمة اختيارية في Compose؛ التشغيل المعتاد للنسخة الموحّدة يحتاج Redis فقط.
+
+## 8. تشغيل نسخة الإنتاج عبر Docker مع HTTPS Reverse Proxy
+
+```powershell
+# 1) ضع الشهادات في deploy\certs\fullchain.pem و deploy\certs\privkey.pem
+#    (شهادة موثوقة من CA، أو شهادة اختبار محلية بالأمر التالي إن كان OpenSSL متاحًا)
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 -keyout deploy/certs/privkey.pem -out deploy/certs/fullchain.pem -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+
+# 2) أنشئ ملف .env بجانب docker-compose.yml (لا ترفعه إلى Git) وضع مفتاحًا قويًا
+# SENTINELX_API_KEY=<مفتاح عشوائي قوي مثل ناتج: openssl rand -base64 32>
+# SENTINELX_HTTPS_PORT=443
+# SENTINELX_GATEWAY_HTTPS_PORT=8443
+
+# 3) تحقق من إعداد Compose ثم شغّل الخدمات الإنتاجية فقط
+docker compose config --quiet
+docker compose up -d --build redis gateway dashboard proxy
+docker compose ps
+
+# 4) على أول تشغيل: اقرأ كود التهيئة ثم افتح https://localhost/ لإنشاء حساب الأدمن
+docker compose exec dashboard cat /data/analyst.setup
+
+# 5) بعدها يمكن للأدمن إدارة حسابات admin / analyst / viewer من صفحة Users & Roles
+#    البوابة متاحة عبر HTTPS على https://localhost:8443 مع هيدر X-API-Key
+
+# إيقاف الخدمات (مع الاحتفاظ بالبيانات في حجم sentinelx_data)
+docker compose stop proxy dashboard gateway redis
+```

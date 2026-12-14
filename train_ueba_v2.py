@@ -60,7 +60,14 @@ def prepare_features(data):
 
     for positions in data.groupby("account", sort=False).indices.values():
         positions = np.asarray(positions)
-        times = data.loc[positions, "time"].astype("int64").to_numpy()
+        # Force nanoseconds so the 60-second window is independent of pandas
+        # datetime resolution (pandas 3 may infer microseconds).
+        times = (
+            data.loc[positions, "time"]
+            .astype("datetime64[ns]")
+            .astype("int64")
+            .to_numpy()
+        )
 
         left = np.searchsorted(
             times,
