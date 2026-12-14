@@ -22,6 +22,7 @@ COPY --chown=sentinelx:sentinelx \
     sentinelx_demo_forward.py \
     sentinelx_live_dashboard.py \
     sentinelx_ui.py \
+    sentinelx_backup.py \
     simulate_attack.py \
     xgb_model_light.pkl \
     ueba_model.pkl \

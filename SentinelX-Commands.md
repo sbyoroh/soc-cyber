@@ -177,6 +177,9 @@ docker compose exec dashboard cat /data/analyst.setup
 # 5) بعدها يمكن للأدمن إدارة حسابات admin / analyst / viewer من صفحة Users & Roles
 #    البوابة متاحة عبر HTTPS على https://localhost:8443 مع هيدر X-API-Key
 
+# نسخة احتياطية متسقة من قواعد البيانات (تُحفظ داخل /data/backups ثم تُنسخ خارج الجهاز)
+docker compose exec gateway python sentinelx_backup.py --output-dir /data/backups
+
 # إيقاف الخدمات (مع الاحتفاظ بالبيانات في حجم sentinelx_data)
 docker compose stop proxy dashboard gateway redis
 ```

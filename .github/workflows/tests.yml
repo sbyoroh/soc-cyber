@@ -31,6 +31,7 @@ jobs:
             sentinelx_ui.py \
             sentinelx_mfa.py \
             sentinelx_admin.py \
+            sentinelx_backup.py \
             sentinelx_demo_forward.py \
             sentinelx_gateway/*.py
       - name: Run isolated test suite

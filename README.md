@@ -227,6 +227,14 @@ Enter that code and create the administrator account, then add analysts/viewers 
 
 Container notes: the image (`Dockerfile`) installs `requirements-runtime.txt` on `python:3.13-slim`, runs as UID 10001, drops Linux capabilities, and mounts `/data` from `sentinelx_data`. `.dockerignore` excludes datasets, virtualenvs, logs, local databases, tests, and TLS certificates from the build context while keeping the bundled `.pkl` models and runtime evaluation report.
 
+Backups: `sentinelx_backup.py` uses SQLite's online backup API to copy the incident and console-account databases consistently while services are running:
+
+```bash
+docker compose exec gateway python sentinelx_backup.py --output-dir /data/backups
+```
+
+For local runs, execute `python sentinelx_backup.py --output-dir backups`. Copy the timestamped `.sqlite3` files off the host (and off the Docker volume) to a separate location.
+
 ---
 
 ## Testing & Verification

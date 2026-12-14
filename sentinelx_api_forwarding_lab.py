@@ -1,12 +1,12 @@
 """HTTP forwarding lab for SentinelX. Localhost only; never touches the running gateway."""
-import ast
-import hashlib
 import http.client
+import logging
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from threading import Thread
 from types import SimpleNamespace
+
+from sentinelx_gateway import routes_iam
 
 # يحدّد حالات السماح والتحقق والحظر وتعطّل المخزن قبل تشغيل الاختبار.
 CASES = {
@@ -21,29 +21,33 @@ CASES = {
 def policy(path):
     failures, verified, anomaly = CASES[path]
     # يمثّل ردود التخزين المطلوبة لكل حالة، بما فيها التعطل، داخل المختبر فقط.
-    def storage(operation, key):
-        if path == "/store-down":
-            raise OSError("Synthetic Redis outage")
-        if operation == "exists":
-            return False
-        if operation == "get":
-            return "verified" if verified else None
-        raise ValueError(operation)
-    gateway = Path(__file__).with_name("sentinelx_unified_gateway.py")
-    tree = ast.parse(gateway.read_bytes())
-    nodes = [n for n in tree.body
-             if isinstance(n, ast.FunctionDef) and n.name in {"step_up_signals","identity_decision"}]
-    assert len(nodes) == 2, "Expected the SentinelX identity policy."
-    env = dict(hashlib=hashlib, redis_key=lambda k: k, redis_call=storage,
-               require_model=lambda model, _name: model,
-               ueba_model=SimpleNamespace(predict=lambda frame: [-1 if anomaly else 1]),
-               pd=SimpleNamespace(DataFrame=lambda *a, **k: None),
-               schedule_integrations=lambda *a, **k: None,
-               save_block=lambda *a, **k: True)
-    exec(compile(ast.Module(body=nodes,type_ignores=[]), str(gateway), "exec"), env)
+    class Store:
+        def key(self, key):
+            return key
+        def call(self, operation, key):
+            if path == "/store-down":
+                raise OSError("Synthetic Redis outage")
+            if operation == "exists":
+                return False
+            if operation == "get":
+                return "verified" if verified else None
+            raise ValueError(operation)
+        def save_block(self, *args, **kwargs):
+            return True
+    class Engine:
+        require_model = staticmethod(lambda model, _name: model)
+        ueba_model = SimpleNamespace(predict=lambda frame: [-1 if anomaly else 1])
+    class App:
+        def post(self, *args, **kwargs):
+            return lambda function: function
+    routes = routes_iam.install_iam_routes(
+        App(), lambda: None, redis_store=Store(), store=None, engine=Engine(),
+        save_event=None, evaluate_v2_monitor=None, logger=logging.getLogger("lab"),
+        get_session_ttl=lambda: 0,
+    )
     identity = SimpleNamespace(username="test-user",token="isolated-demo-token",
                                login_hour=12,ip_rotations=0,request_rate=5,failed_attempts=failures)
-    return env["identity_decision"](identity,"192.0.2.20",None)["decision"]
+    return routes["identity_decision"](identity,"192.0.2.20",None)["decision"]
 
 # يوفّر ردود HTTP بسيطة للخوادم المحلية المؤقتة في الاختبار.
 class Handler(BaseHTTPRequestHandler):
