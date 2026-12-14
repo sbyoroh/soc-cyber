@@ -1,3 +1,4 @@
+# يرسل عينات بيانات محفوظة من ملف الشبكة إلى واجهة الكشف لمراجعة الردود.
 import requests
 import pandas as pd
 from sklearn.preprocessing import LabelEncoder
@@ -6,6 +7,7 @@ import warnings
 warnings.filterwarnings('ignore')
 
 print('?? ????? ????? ??????: ???? ????? ??? ????????...')
+# يقرأ عينة من بيانات الشبكة ويجهّزها بالصيغ التي تتوقعها الواجهة.
 df = pd.read_csv('UNSW_NB15_training-set.csv', nrows=5)
 
 if 'id' in df.columns: df = df.drop(columns=['id'])

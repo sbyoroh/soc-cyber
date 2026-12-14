@@ -1,3 +1,4 @@
+# لوحة عرض تحليلية فيها رسوم توضيحية؛ بعض القيم هنا محاكاة وليست نتائج رصد فعلية.
 import streamlit as st
 import plotly.graph_objects as go
 import plotly.express as px
@@ -5,7 +6,11 @@ import pandas as pd
 import numpy as np
 import random
 from datetime import datetime, timedelta
+import requests
+import time
 
+# رابط الـ Backend الخاص بك
+API_BASE_URL = "http://127.0.0.1:8000"
 # ==========================================
 # 1. Page Config & CSS Theme
 # ==========================================
@@ -92,6 +97,7 @@ def render_metric(title, value, trend, is_up=True):
     </div>
     """, unsafe_allow_html=True)
 
+# يوحّد ألوان وخطوط الرسوم مع التصميم الداكن للوحة.
 def style_plotly(fig):
     fig.update_layout(
         paper_bgcolor='rgba(0,0,0,0)',

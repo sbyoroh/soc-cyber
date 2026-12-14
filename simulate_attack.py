@@ -1,3 +1,4 @@
+# سيناريوهات اختبار محلية للتحقق من قرارات البوابة وعدّاداتها.
 import argparse
 import ipaddress
 import os
@@ -7,11 +8,13 @@ import sys
 import requests
 
 
+# يقارن نتيجة حالة الاختبار بالسلوك المتوقع ويعرض الفرق عند الفشل.
 def check(condition, message):
     if not condition:
         raise RuntimeError(message)
 
 
+# يشغّل سيناريوهات تحقق على البوابة المحلية ويجمع النتائج للمراجعة.
 def main():
     parser = argparse.ArgumentParser(
         description="Test SentinelX model detection and Redis counters."
@@ -42,6 +45,7 @@ def main():
     with requests.Session() as session:
         session.headers.update({"X-API-Key": api_key})
 
+        # يرسل الطلب التجريبي إلى واجهة المشروع ويقرأ ردها بالصيغة المتوقعة.
         def call(path, payload=None):
             method = "GET" if payload is None else "POST"
             response = session.request(
@@ -64,6 +68,7 @@ def main():
             )
             return result
 
+        # يأخذ قراءة من عدادات البوابة لاستخدامها في مقارنة قبل الاختبار وبعده.
         def counters():
             result = call("/stats")
             values = {}
@@ -108,6 +113,7 @@ def main():
         before = counters()
         print("\nBefore:", before)
 
+        # يختار عنوانًا مخصصًا لحالة الاختبار لتجنب الخلط بين نتائج السيناريوهات.
         def test_ip():
             address = (
                 (0x20010DB8 << 96)

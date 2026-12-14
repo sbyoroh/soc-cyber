@@ -1,0 +1,154 @@
+{
+  "source": "Controlled DNS queries to configured resolver via active network interface",
+  "confirmed_queries": 60,
+  "windows": 24,
+  "threshold": 0.53,
+  "before": 18,
+  "candidate": 12,
+  "observations": [
+    {
+      "spkts": 1,
+      "sbytes": 71,
+      "rate": 0.33,
+      "score": 0.6320544481277466
+    },
+    {
+      "spkts": 2,
+      "sbytes": 142,
+      "rate": 0.67,
+      "score": 0.13916419446468353
+    },
+    {
+      "spkts": 3,
+      "sbytes": 213,
+      "rate": 1.0,
+      "score": 0.5069046020507812
+    },
+    {
+      "spkts": 4,
+      "sbytes": 284,
+      "rate": 1.33,
+      "score": 0.9272589683532715
+    },
+    {
+      "spkts": 1,
+      "sbytes": 71,
+      "rate": 0.33,
+      "score": 0.6320544481277466
+    },
+    {
+      "spkts": 2,
+      "sbytes": 142,
+      "rate": 0.67,
+      "score": 0.13916419446468353
+    },
+    {
+      "spkts": 3,
+      "sbytes": 213,
+      "rate": 1.0,
+      "score": 0.5069046020507812
+    },
+    {
+      "spkts": 4,
+      "sbytes": 284,
+      "rate": 1.33,
+      "score": 0.9272589683532715
+    },
+    {
+      "spkts": 1,
+      "sbytes": 71,
+      "rate": 0.33,
+      "score": 0.6320544481277466
+    },
+    {
+      "spkts": 2,
+      "sbytes": 142,
+      "rate": 0.67,
+      "score": 0.13916419446468353
+    },
+    {
+      "spkts": 3,
+      "sbytes": 213,
+      "rate": 1.0,
+      "score": 0.5069046020507812
+    },
+    {
+      "spkts": 4,
+      "sbytes": 284,
+      "rate": 1.33,
+      "score": 0.9272589683532715
+    },
+    {
+      "spkts": 1,
+      "sbytes": 71,
+      "rate": 0.33,
+      "score": 0.6320544481277466
+    },
+    {
+      "spkts": 2,
+      "sbytes": 142,
+      "rate": 0.67,
+      "score": 0.13916419446468353
+    },
+    {
+      "spkts": 3,
+      "sbytes": 213,
+      "rate": 1.0,
+      "score": 0.5069046020507812
+    },
+    {
+      "spkts": 4,
+      "sbytes": 284,
+      "rate": 1.33,
+      "score": 0.9272589683532715
+    },
+    {
+      "spkts": 1,
+      "sbytes": 71,
+      "rate": 0.33,
+      "score": 0.6320544481277466
+    },
+    {
+      "spkts": 2,
+      "sbytes": 142,
+      "rate": 0.67,
+      "score": 0.13916419446468353
+    },
+    {
+      "spkts": 3,
+      "sbytes": 213,
+      "rate": 1.0,
+      "score": 0.5069046020507812
+    },
+    {
+      "spkts": 4,
+      "sbytes": 284,
+      "rate": 1.33,
+      "score": 0.9272589683532715
+    },
+    {
+      "spkts": 1,
+      "sbytes": 71,
+      "rate": 0.33,
+      "score": 0.6320544481277466
+    },
+    {
+      "spkts": 2,
+      "sbytes": 142,
+      "rate": 0.67,
+      "score": 0.13916419446468353
+    },
+    {
+      "spkts": 3,
+      "sbytes": 213,
+      "rate": 1.0,
+      "score": 0.5069046020507812
+    },
+    {
+      "spkts": 4,
+      "sbytes": 284,
+      "rate": 1.33,
+      "score": 0.9272589683532715
+    }
+  ]
+}

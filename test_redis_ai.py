@@ -1,8 +1,10 @@
+# اختبارات لقرار الحظر وسلوك الجلسة العادية مع البوابة المحلية.
 import requests
 import time
 
 API_URL = "http://127.0.0.1:8000"
 
+# يتحقق من بقاء قرار الحظر للجلسة التجريبية عند الطلب اللاحق.
 def test_redis_blacklist_persistence():
     print("\n--- TEST 4: Redis In-Memory Blacklist Persistence ---")
     attack_payload = {
@@ -23,6 +25,7 @@ def test_redis_blacklist_persistence():
     print(f"Redis Fast-Block Status: {res.status_code}")
     print(f"Redis Response: {res.json()}")
 
+# يتأكد من بقاء المرور الطبيعي ممكنًا ضمن سيناريو التحقق.
 def test_ai_normal_behavior():
     print("\n--- TEST 5: AI Normal Behavior Verification ---")
     normal_payload = {

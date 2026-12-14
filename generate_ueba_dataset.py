@@ -1,4 +1,5 @@
 
+# ينشئ بيانات سلوك اصطناعية للحالات العادية وغير المعتادة لاختبار UEBA.
 import pandas as pd
 import numpy as np
 

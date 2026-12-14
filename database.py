@@ -1,3 +1,4 @@
+# لوحة Streamlit القديمة لعرض تنبيهات MongoDB وإدارة قائمة الثقة.
 import streamlit as st
 from pymongo import MongoClient
 import pandas as pd

@@ -1,0 +1,12 @@
+{
+  "train_rows": 317890,
+  "calibration_rows": 104394,
+  "test_rows": 106406,
+  "calibration_start": "2021-06-06T11:38:00",
+  "test_start": "2021-06-18T04:52:00",
+  "threshold": 0.6411227460386906,
+  "test_flagged_events": 1210,
+  "test_flagged_fraction": 0.011371539198917355,
+  "accuracy": null,
+  "note": "Unsupervised anomaly flags, not confirmed attacks. ret was not used. Weekend assumption is Saturday/Sunday."
+}

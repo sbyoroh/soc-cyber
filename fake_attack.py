@@ -1,8 +1,10 @@
+# حالات تحقق دفاعية على البوابة بمدخلات اصطناعية لمراجعة الاستجابة.
 import requests
 import time
 
 API_URL = "http://127.0.0.1:8000"
 
+# يتحقق من قرار الحظر في تجربة SentinelX بمدخلات شبكة معدّة للاختبار.
 def test_1_firewall_blocking():
     print("\n--- TEST 1: Enforcing Firewall Block (IPS) ---")
     payload = {"ip_address": "203.0.113.55", "spkts": 500, "sbytes": 20000, "rate": 150.0}
@@ -11,6 +13,7 @@ def test_1_firewall_blocking():
     print(f"Response Body: {res.json()}")
     print("👉 Check your OS firewall rules (e.g., Windows Defender Firewall -> Advanced Settings -> Inbound Rules) to verify rule 'SentinelX_BLOCK_203_0_113_55' exists!")
 
+# يعرض خطوات التحقق الإضافي المتوقعة في سيناريو اختبار الهوية.
 def test_2_zero_trust_mfa_and_verification():
     print("\n--- TEST 2: Zero-Trust MFA Flow & Verification ---")
     # 1. إرسال جلسة مريبة لتوليد الـ OTP وإرساله لـ Telegram
@@ -35,6 +38,7 @@ def test_2_zero_trust_mfa_and_verification():
         print(f"Verification Result Status: {verify_res.status_code}")
         print(f"Verification Result Body: {verify_res.json()}")
 
+# يفحص استجابة الواجهة عندما تكون بيانات الطلب ناقصة.
 def test_3_fault_tolerance_invalid_json():
     print("\n--- TEST 3: Fault Tolerance (Malformed JSON / Missing Fields) ---")
     # إرسال بيانات ناقصة لا تحتوي على IP

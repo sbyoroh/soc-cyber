@@ -1,3 +1,4 @@
+# حساس شبكة يجمع قياسات التدفّق ويرسلها لمحرك الكشف.
 from scapy.all import sniff, IP, TCP, UDP
 import requests
 import time
@@ -10,6 +11,7 @@ API_URL = "http://127.0.0.1:8000/detect/"
 ip_stats = defaultdict(lambda: {"count": 0, "total_size": 0})
 last_send_time = time.time()
 
+# يجمّع عدد الحزم وحجمها لكل مصدر بدل إرسال كل حزمة منفردة.
 def process_packet(packet):
     global last_send_time
     
@@ -30,6 +32,7 @@ def process_packet(packet):
         
         threading.Thread(target=send_aggregated_data, args=(stats_copy,)).start()
 
+# يحوّل العدادات المجمّعة إلى خصائص مفهومة لمحرك الكشف ويرسلها إلى واجهة المشروع.
 def send_aggregated_data(stats):
     for ip, stat in stats.items():
         if stat["count"] > 0:

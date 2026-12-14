@@ -122,6 +122,7 @@ def get_db():
     client.admin.command("ping")
     return client[DB_NAME]
 
+# يقرأ سجلات المجموعة المطلوبة من قاعدة البيانات لعرضها في اللوحة.
 @st.cache_data(ttl=5, show_spinner=False)
 def load_collection(collection_name: str, limit: int = 500) -> tuple[pd.DataFrame, str | None]:
     try:
@@ -131,6 +132,7 @@ def load_collection(collection_name: str, limit: int = 500) -> tuple[pd.DataFram
     except Exception as exc:
         return pd.DataFrame(), f"{type(exc).__name__}: {exc}"
 
+# يجلب بيانات اللوحة من البوابة مع معالجة فشل الاتصال.
 def api_get(path: str):
     try:
         response = requests.get(f"{API_BASE}{path}", timeout=REQUEST_TIMEOUT)
@@ -140,6 +142,7 @@ def api_get(path: str):
     except requests.RequestException as exc:
         return None, str(exc)
 
+# يرسل طلب تعديل إلى البوابة ويعيد نتيجة الطلب للواجهة.
 def api_post(path: str, payload: dict[str, Any]):
     try:
         response = requests.post(f"{API_BASE}{path}", json=payload, timeout=REQUEST_TIMEOUT)
@@ -149,12 +152,14 @@ def api_post(path: str, payload: dict[str, Any]):
     except requests.RequestException as exc:
         return None, str(exc)
 
+# يختار أول اسم عمود موجود حتى تعمل اللوحة مع الصيغ المختلفة للسجلات.
 def first_existing(dataframe: pd.DataFrame, candidates: list[str]) -> str | None:
     for column in candidates:
         if column in dataframe.columns:
             return column
     return None
 
+# يحوّل قيم الوقت إلى صيغة قابلة للفرز والرسم.
 def normalize_time(dataframe: pd.DataFrame) -> pd.DataFrame:
     if dataframe.empty:
         return dataframe
@@ -164,6 +169,7 @@ def normalize_time(dataframe: pd.DataFrame) -> pd.DataFrame:
         dataframe["_event_time"] = pd.to_datetime(dataframe[time_column], errors="coerce", utc=True)
     return dataframe
 
+# يعد السجلات ذات القيمة المطلوبة حتى لو كان العمود مفقودًا.
 def matching_count(dataframe: pd.DataFrame, column: str | None, pattern: str) -> int:
     if not column or dataframe.empty:
         return 0
@@ -216,6 +222,7 @@ with st.sidebar:
 alerts_df, alerts_error = load_collection(ALERTS_COLLECTION, max_rows)
 iam_df, iam_error = load_collection(IAM_COLLECTION, max_rows)
 
+# يحوّل سجلات الشبكة والهوية إلى جداول لاستخدامها في المؤشرات والرسوم.
 alerts_df = normalize_time(alerts_df)
 iam_df = normalize_time(iam_df)
 
@@ -353,6 +360,7 @@ with xai_tab:
             if explained_df.empty:
                 st.info("Explanation fields are empty in current records.")
             else:
+                # يجهّز وصفًا مقروءًا للحدث من الحقول المتاحة في سجل الجلسة.
                 def format_evt(idx):
                     row = explained_df.iloc[idx]
                     return f"{row.get('timestamp', '')} | IP: {row.get(ip_col, 'Unknown')} | {row.get(threat_col, 'Alert')}"

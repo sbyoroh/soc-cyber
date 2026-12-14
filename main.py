@@ -1,30 +1,19 @@
-from fastapi import FastAPI, Request, BackgroundTasks, HTTPException
-from pymongo import MongoClient
+# خادم SentinelX الأساسي: يجمع تقييم الهوية وكشف الشبكة وتسجيل نتائج الأمان.
 import datetime
+import logging
+import os
+import pickle
+import platform
 import random
-import requests
+import subprocess
 import threading
+import time
+
 import numpy as np
 import pandas as pd
-import pickle
-import shap
-import logging
-import platform
-import subprocess
-from sklearn.ensemble import IsolationForest
-import datetime
-import random
 import requests
-import threading
-import numpy as np
-import pandas as pd
-import pickle
 import shap
-import logging
-import platform
-import subprocess
-import time  # <-- ضف السطر ده هنا
-from fastapi import FastAPI, Request, BackgroundTasks, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from pymongo import MongoClient
 from sklearn.ensemble import IsolationForest
 # إعداد تسجيل الأخطاء (Logging)
@@ -44,6 +33,7 @@ db = None
 network_alerts_db = None
 iam_sessions_db = None
 
+# يفتح اتصال MongoDB ويجهّز مجموعتي تنبيهات الشبكة وجلسات الهوية.
 def init_db_connection():
     global db, network_alerts_db, iam_sessions_db
     try:
@@ -62,13 +52,17 @@ init_db_connection()
 # =========================================================
 # 2. إعدادات Telegram والإدارة المؤقتة للـ OTP
 # =========================================================
-TELEGRAM_BOT_TOKEN = "8381185001:AAErfy_K1tY7C6WXYFTD2seQ_MCBq7PB-wo"
-TELEGRAM_CHAT_ID = "8917603694"
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
 # تخزين مؤقت للـ OTPs النشطة لغرض التحقق: {username: {"otp": code, "expires": timestamp}}
 active_otps = {}
 
+# يرسل رمز التحقق إلى وجهة Telegram المهيأة لهذا التطبيق.
 def send_telegram_mfa(username: str, risk_score: int, otp_code: int):
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        print("Telegram notification skipped: TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not set.")
+        return
     message = (
         f"🔐 *SentinelX Zero-Trust MFA*\n"
         f"👤 User: `{username}`\n"
@@ -277,6 +271,7 @@ async def detect_threat(request: Request):
 
     return {"status": "Safe", "action": "None"}
 
+# يضيف العنوان إلى قائمة الثقة المستخدمة قبل قرار كشف الشبكة.
 @app.post("/whitelist/add")
 async def add_to_whitelist(request: Request):
     data = await request.json()
@@ -286,10 +281,12 @@ async def add_to_whitelist(request: Request):
         return {"status": "Success", "message": f"IP {ip} added to whitelist."}
     raise HTTPException(status_code=400, detail="Invalid IP.")
 
+# يعرض العناوين الموثوقة الحالية.
 @app.get("/whitelist/list")
 async def get_whitelist():
     return {"whitelist": list(whitelist_ips)}
 
+# يرد برسالة مختصرة عند زيارة المسار الأساسي للتأكد من وصول الطلب.
 @app.get('/')
 def read_root():
     return {'status': 'Active', 'message': 'SentinelX Gateway Operational'}

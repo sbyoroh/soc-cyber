@@ -1,0 +1,50 @@
+{
+  "dataset": "UNSW_NB15_training-set.csv",
+  "dataset_sha256": "734fe6642edf758f7c94d7d9149426b49d202fe8e7bf0bef47392489c3c0a559",
+  "seed": 42,
+  "split": "GroupShuffleSplit (20% of unique feature groups held out)",
+  "features": [
+    "spkts",
+    "sbytes",
+    "rate"
+  ],
+  "decision_threshold": 0.5,
+  "train_rows": 60898,
+  "test_rows": 21434,
+  "test_benign": 8277,
+  "test_attack": 13157,
+  "versions": {
+    "xgboost": "3.4.1",
+    "lightgbm": "4.6.0"
+  },
+  "models": {
+    "XGBoost": {
+      "accuracy": 0.8905010730614911,
+      "precision": 0.8997189764827688,
+      "recall": 0.9246788781637151,
+      "f1": 0.9120281869635294,
+      "false_positive_rate": 0.16382747372236317,
+      "roc_auc": 0.9644165050535265,
+      "average_precision": 0.9790268365752405,
+      "true_negative": 6921,
+      "false_positive": 1356,
+      "false_negative": 991,
+      "true_positive": 12166,
+      "training_seconds": 0.723
+    },
+    "LightGBM": {
+      "accuracy": 0.8883549500793132,
+      "precision": 0.8990805279549162,
+      "recall": 0.9215626662613058,
+      "f1": 0.910182787223661,
+      "false_positive_rate": 0.16443155732753412,
+      "roc_auc": 0.9587489639279764,
+      "average_precision": 0.9752043679572072,
+      "true_negative": 6916,
+      "false_positive": 1361,
+      "false_negative": 1032,
+      "true_positive": 12125,
+      "training_seconds": 0.279
+    }
+  }
+}

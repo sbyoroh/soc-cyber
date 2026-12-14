@@ -4,19 +4,18 @@ __pycache__/
 *.db
 *.bak
 *.backup.py
+*.patch
 *.pkl
+!ueba_model.pkl
+!ueba_model_v2.pkl
 *.joblib
 venv/
 .venv/
 .env
 .DS_Store
 soc-cyber/
-
+.sentinelx_eval_deps/
 *.csv
 *.log
 
-*.csv
-*.log
-
-*.csv
-*.log
+*.zip
